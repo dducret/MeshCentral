@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const { createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
+const { healthOrigin, probeRoutes, waitForRoutes } = require('./health.cjs');
 
 const manifest = require('./migration.json');
 const gitUrl = 'https://github.com/Ylianst/MeshCentral.git';
@@ -199,7 +200,7 @@ function snapshot(at) {
     console.log('Sauvegarde locale des données : ' + backup);
 }
 
-async function swapRelease({ app, candidate, saved, service, saveData }) {
+async function swapRelease({ app, candidate, saved, service, saveData, verify }) {
     if (!fs.lstatSync(candidate).isDirectory() || fs.existsSync(saved)) throw Error('Emplacements de bascule indisponibles.');
     service.stop();
     let savedActive = false;
@@ -212,16 +213,23 @@ async function swapRelease({ app, candidate, saved, service, saveData }) {
         promoted = true;
         service.start();
         await service.wait();
+        if (verify) await verify();
     } catch (error) {
+        let filesRestored = false;
         try {
             if (promoted) {
                 service.stop();
                 fs.renameSync(app, candidate);
             }
             if (savedActive) fs.renameSync(saved, app);
+            filesRestored = true;
             service.start();
             await service.wait();
+            if (verify) await verify();
         } catch (rollbackError) {
+            if (filesRestored) {
+                throw Error(error.message + ' Paquet précédent remis en place. Vérification du service en échec : ' + rollbackError.message);
+            }
             throw Error(error.message + ' Restauration automatique incomplète : ' + rollbackError.message + ' Code précédent : ' + saved);
         }
         throw Error(error.message + ' Le code précédent a été remis en service.');
@@ -231,10 +239,15 @@ async function swapRelease({ app, candidate, saved, service, saveData }) {
 async function main() {
     const args = process.argv.slice(2);
     const mode = args[0] || '--check';
-    if (args.length > 1 || !['--check', '--prepare', '--activate', '--rollback'].includes(mode)) {
-        throw Error('Usage : sh update.sh [--check|--prepare|--activate|--rollback]');
+    if (args.length > 1 || !['--check', '--probe', '--prepare', '--activate', '--rollback'].includes(mode)) {
+        throw Error('Usage : sh update.sh [--check|--probe|--prepare|--activate|--rollback]');
     }
     checkNode();
+    if (mode === '--probe') {
+        await probeRoutes(healthOrigin());
+        console.log('Sonde HTTPS OK sur / et /v2.');
+        return;
+    }
     const at = locations();
     checkInstallation(mode === '--rollback' ? { ...at, app: at.previous } : at);
     if (mode === '--check') {
@@ -255,12 +268,17 @@ async function main() {
         }
         if (process.platform !== 'linux') throw Error('La bascule du service systemd s’exécute sur le serveur Linux.');
         const activating = mode === '--activate';
-        if (activating) verifyPrepared(at.staged);
+        const origin = healthOrigin();
+        if (activating) {
+            verifyPrepared(at.staged);
+            await probeRoutes(origin);
+        }
         await swapRelease({
             app: at.app, candidate: activating ? at.staged : at.previous,
             saved: activating ? at.previous : at.staged,
-            service: systemd(at.app), saveData: () => snapshot(at)
+            service: systemd(at.app), saveData: () => snapshot(at), verify: () => waitForRoutes(origin)
         });
+        console.log('Sonde HTTPS OK sur / et /v2.');
         console.log(activating ? 'Code ' + shortRevision + ' actif. Code précédent : ' + at.previous : 'Ancien code MeshCentral remis en service.');
     } finally {
         fs.rmdirSync(at.lock);

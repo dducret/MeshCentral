@@ -466,3 +466,53 @@ fusionnée avec le lot `5059e99d`. La préparation conserve le legacy à
 - La bascule systemd sur Linux, le profil de production et la reconnexion
   d’agents réels restent à vérifier. Le verrou upstream réduit l’audit aux
   alertes résiduelles détaillées dans le manifeste de livraison.
+
+### Sonde HTTPS de bascule et audit du verrou npm
+
+Le point de départ est la livraison `7a76e55d` sur upstream `109d029d`.
+Le script antérieur validait l’état du processus systemd avant de terminer
+la bascule.
+
+Critères d’acceptation
+
+- `--probe` vérifie les deux mires en HTTPS, sans session, et accepte
+  la redirection canonique de `/v2` vers `/v2/`. Le certificat doit
+  être reconnu. La page historique est attendue à `/` et la mire 2026
+  à `/v2`.
+- Avant activation, la sonde confirme que le service en place répond aux
+  deux routes. Après le démarrage, un échec persistant de la sonde entraîne
+  le retour au paquet précédent, son redémarrage et sa vérification.
+  Les données actives restent en place.
+
+Résultats des contrôles
+
+- La commande `--probe` a reconnu les deux vraies mires de la copie
+  MeshCentral 1.3.1 préparée depuis `109d029d`, derrière un relais HTTPS
+  local. Le test HTTP est indépendant de la recette Edge précédente.
+- Sous Windows avec Node 24.14.1, le scénario HTTPS local a accepté le
+  certificat de test explicitement approuvé et refusé ce même certificat
+  sans son autorité. La recette a couvert le 307 canonique, le 503, le
+  HTML de la mauvaise interface, la redirection hors origine, un contenu
+  non HTML, la limite de taille et la récupération après un échec
+  temporaire.
+- Avec systemd simulé et renommage réel des dossiers de test, la bascule
+  a réussi lorsque les deux mires répondaient. L’échec sur `/v2` après
+  démarrage a rétabli le paquet précédent et conservé la copie prête
+  ainsi que les données de test.
+- `npm audit --omit=dev --package-lock-only` a relevé cinq entrées
+  modérées, aucune haute ou critique. Une résolution isolée a ramené le
+  résultat à zéro avec `node-forge@1.4.4`, `qs@6.17.1`,
+  `glob@14.0.6` et `minimatch@11.0.9`, en conservant
+  `express-handlebars@8.0.5`. L’entrée `express-handlebars` de l’audit
+  remonte de ses dépendances. La solution proposée par npm,
+  `express-handlebars@9.0.6`, est sous BSD-3-Clause.
+- La copie `qs@6.16.1` déjà présente sous `body-parser` ne satisfait pas
+  la plage `~6.15.1` d’Express 4.22.2.
+- Les textes livrés avec les paquets correctifs confirment BSD-3-Clause
+  ou GPL-2.0 pour `node-forge`, BSD-3-Clause pour `qs` et
+  BlueOak-1.0.0 pour `glob` et `minimatch`. Le verrou de déploiement
+  conserve donc les cinq alertes. L’archive de cette livraison contient
+  les scripts et la documentation du projet sous Apache-2.0.
+
+Le retour arrière avec systemd et la sonde depuis le serveur cible
+restent à vérifier sur Linux.

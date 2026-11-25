@@ -31,7 +31,15 @@ La préparation laisse le paquet en service à sa place et crée `.meshcentral-r
 
 Le domaine actif conserve `"webUiV2": true` dans `domains[""]`. Avec des gabarits personnalisés dans `meshcentral-web*/views`, vérifie qu’ils reprennent les correctifs et sont compatibles avec la nouvelle base. MeshCentral peut les sélectionner à la place des gabarits préparés.
 
-Le script vérifie l’`ExecStart` et arrête le service. Il copie le répertoire de données actif dans `/opt/meshcentral/migration-backups/`, met le paquet prêt au chemin actuel, puis relance l’unité. Le fichier de service, le chemin du paquet et la configuration sont conservés. Si la base est externe, sa sauvegarde relève du mécanisme de cette base.
+Depuis le serveur, vérifie que le domaine répond en HTTPS avec un certificat reconnu par Node.js. La sonde utilise `https://mc.sdic.ch` par défaut. Pour une copie de test, définis `MC_HEALTH_URL` avec son origine HTTPS, sans chemin. Tu peux exécuter la sonde seule sur une installation déjà active.
+
+```sh
+sh ./update.sh --probe
+```
+
+La commande affiche « Sonde HTTPS OK sur / et /v2. » lorsque les deux pages répondent et servent chacune leur interface. Elle suit la redirection de `/v2` vers `/v2/` sur le même domaine. Elle utilise une requête anonyme, qui vérifie la mire servie.
+
+Avant l’arrêt, le script vérifie les deux routes et l’`ExecStart`. Il copie le répertoire de données actif dans `/opt/meshcentral/migration-backups/`, met le paquet prêt au chemin actuel, puis relance l’unité. Après stabilisation du processus, il vérifie de nouveau les deux interfaces et retente la sonde jusqu’à quatre fois au total. Le fichier de service, le chemin du paquet et la configuration sont conservés. Si la base est externe, sa sauvegarde relève du mécanisme de cette base.
 
 ```sh
 sh ./update.sh --activate
@@ -41,7 +49,7 @@ Sur le même profil de navigateur, ouvre [l’interface historique](https://mc.s
 
 ## Revenir au paquet précédent
 
-Le code précédent est conservé sous `/opt/meshcentral/node_modules/.meshcentral-before-109d029d`. Un échec détecté au démarrage provoque une restauration automatique du code et une tentative de redémarrage. En cas de problème constaté après le démarrage, la commande suivante effectue la bascule inverse.
+Le code précédent est conservé sous `/opt/meshcentral/node_modules/.meshcentral-before-109d029d`. Un échec du démarrage ou de la sonde après la bascule entraîne la restauration du paquet précédent, son redémarrage et une nouvelle vérification HTTPS. Pour déclencher la bascule inverse manuellement, utilise la commande suivante.
 
 ```sh
 sh ./update.sh --rollback
