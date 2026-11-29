@@ -8,12 +8,28 @@ const { createHash } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const { healthOrigin, probeRoutes, waitForRoutes } = require('./health.cjs');
 
-const manifest = require('./migration.json');
+const initialManifest = require('./migration.json');
 const gitUrl = 'https://github.com/Ylianst/MeshCentral.git';
-const shortRevision = manifest.upstream.slice(0, 8);
 const releaseMarker = '.meshcentral-migration.json';
 const verifiedFiles = ['package-lock.json', 'meshcentral.js', 'meshuser.js', 'meshdevicefile.js', 'webserver.js',
     'views/default.handlebars', 'views/default-mobile.handlebars', 'views/default3.handlebars', 'views/default3-v2.handlebars'];
+
+function releaseFor(args) {
+    let directory = __dirname;
+    let manifest = initialManifest;
+    if (args[0] === '--manifest') {
+        if (!args[1]) throw Error('Indiquer le fichier de migration.');
+        const file = path.resolve(args[1]);
+        directory = path.dirname(file);
+        manifest = { ...initialManifest, ...JSON.parse(fs.readFileSync(file, 'utf8')) };
+        args.splice(0, 2);
+    }
+    return {
+        ...manifest, directory, revision: manifest.upstream.slice(0, 8),
+        sourceVersion: manifest.sourceVersion || '1.3.1', targetVersion: manifest.targetVersion || '1.3.1',
+        files: [...verifiedFiles, ...(manifest.additionalVerifiedFiles || [])]
+    };
+}
 
 function run(command, args, options = {}) {
     const result = spawnSync(command, args, {
@@ -46,7 +62,7 @@ function checkNode() {
     }
 }
 
-function locations() {
+function locations(release) {
     const app = path.resolve(process.env.MC_APP || '/opt/meshcentral/node_modules/meshcentral');
     const modules = path.dirname(app);
     if (path.basename(app) !== 'meshcentral' || path.basename(modules) !== 'node_modules') {
@@ -57,35 +73,40 @@ function locations() {
         app, modules,
         data: path.resolve(process.env.MC_DATA || path.join(root, 'meshcentral-data')),
         lot: path.resolve(process.env.MC_LOT || '/home/sdic'),
-        staged: path.join(modules, '.meshcentral-ready-' + shortRevision),
-        previous: path.join(modules, '.meshcentral-before-' + shortRevision),
+        staged: path.join(modules, '.meshcentral-ready-' + release.revision),
+        previous: path.join(modules, '.meshcentral-before-' + release.revision),
         snapshots: path.join(root, 'migration-backups'),
         lock: path.join(modules, '.meshcentral-migration.lock')
     };
 }
 
-function checkInstallation(at) {
-    if (!fs.lstatSync(at.app).isDirectory()) throw Error('Le dossier actif doit être un répertoire réel.');
-    const info = JSON.parse(fs.readFileSync(path.join(at.app, 'package.json'), 'utf8'));
-    if (info.name !== 'meshcentral' || info.version !== '1.3.1') throw Error('Installation MeshCentral 1.3.1 attendue.');
+function verifyPackage(app, version) {
+    if (!fs.lstatSync(app).isDirectory()) throw Error('Le paquet MeshCentral doit être un répertoire réel.');
+    const info = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8'));
+    if (info.name !== 'meshcentral' || info.version !== version) throw Error('Installation MeshCentral ' + version + ' attendue : ' + app);
+}
+
+function checkInstallation(at, version) {
+    verifyPackage(at.app, version);
     if (!fs.statSync(path.join(at.data, 'config.json')).isFile()) throw Error('Indiquer le répertoire de données actif avec MC_DATA.');
 }
 
-function verifyOverlay(root) {
+function verifyOverlay(root, release) {
     const source = path.join(root, 'web-ui-v2');
-    for (const file of manifest.overlayFiles) {
+    for (const file of release.overlayFiles) {
         const name = path.join(source, file.path);
         if (!fs.existsSync(name) || sha(fs.readFileSync(name, 'utf8').replace(/\r\n/g, '\n')) !== file.sha256) {
-            throw Error('Source de la surcouche différente : ' + name + '. Indiquer avec MC_LOT une copie du lot ' + manifest.overlay.slice(0, 8) + '.');
+            throw Error('Source de la surcouche différente : ' + name + '. Indiquer avec MC_LOT une copie du lot ' + release.overlay.slice(0, 8) + '.');
         }
     }
     return path.join(source, 'prepare.cjs');
 }
 
-function verifyPrepared(app) {
+function verifyPrepared(app, release) {
+    verifyPackage(app, release.targetVersion);
     const marker = JSON.parse(fs.readFileSync(path.join(app, releaseMarker), 'utf8'));
-    if (marker.upstream !== manifest.upstream || marker.overlay !== manifest.overlay ||
-        JSON.stringify(marker.files) !== JSON.stringify(fileHashes(app, verifiedFiles))) {
+    if (marker.upstream !== release.upstream || marker.overlay !== release.overlay ||
+        JSON.stringify(marker.files) !== JSON.stringify(fileHashes(app, release.files))) {
         throw Error('La copie préparée a changé. Repartir d’une préparation vérifiée.');
     }
 }
@@ -112,17 +133,16 @@ function translate(app, languages) {
     }
 }
 
-function fixModuleResolution(app) {
-    const patch = path.join(__dirname, 'node-module-resolution.patch');
+function applyPatch(app, patch) {
     const options = { cwd: app, env: { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(app) } };
     run('git', ['apply', '--check', patch], options);
     run('git', ['apply', patch], options);
 }
 
-function prepare(at, overlay, languages) {
+function prepare(at, overlay, languages, release) {
     if (fs.existsSync(at.previous)) throw Error('Une bascule existe déjà. Utiliser la procédure de retour arrière au besoin.');
     if (fs.existsSync(at.staged)) {
-        verifyPrepared(at.staged);
+        verifyPrepared(at.staged, release);
         console.log('Copie prête : ' + at.staged);
         return;
     }
@@ -133,22 +153,24 @@ function prepare(at, overlay, languages) {
         const archive = path.join(work, 'source.tar');
         fs.mkdirSync(app);
         run('git', ['init', '--quiet', repo]);
-        run('git', ['-C', repo, 'fetch', '--no-tags', '--depth=1', gitUrl, manifest.upstream]);
+        run('git', ['-C', repo, 'fetch', '--no-tags', '--depth=1', gitUrl, release.upstream]);
         const fetched = run('git', ['-C', repo, 'rev-parse', 'FETCH_HEAD'], { capture: true });
-        if (fetched !== manifest.upstream) throw Error('La révision officielle récupérée diffère de la révision attendue.');
+        if (fetched !== release.upstream) throw Error('La révision officielle récupérée diffère de la révision attendue.');
         run('git', ['-C', repo, 'archive', '--format=tar', '--output=' + archive, fetched]);
         run('tar', ['-xf', archive, '-C', app]);
+        verifyPackage(app, release.targetVersion);
 
         run(process.execPath, [overlay, app, '--check']);
+        if (release.lockPatch) applyPatch(app, path.join(release.directory, release.lockPatch));
         npm(['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], app);
-        fixModuleResolution(app);
+        applyPatch(app, path.join(__dirname, 'node-module-resolution.patch'));
         run(process.execPath, [overlay, app]);
         translate(app, languages);
         run(process.execPath, ['--check', path.join(app, 'meshcentral.js')]);
         run(process.execPath, ['--check', path.join(app, 'webserver.js')]);
         run(process.execPath, [overlay, app, '--check']);
         fs.writeFileSync(path.join(app, releaseMarker), JSON.stringify({
-            upstream: fetched, overlay: manifest.overlay, languages, files: fileHashes(app, verifiedFiles)
+            upstream: fetched, overlay: release.overlay, languages, files: fileHashes(app, release.files)
         }, null, 2) + '\n');
 
         fs.chmodSync(app, fs.statSync(at.app).mode & 0o777);
@@ -187,7 +209,7 @@ function systemd(app) {
     };
 }
 
-function snapshot(at) {
+function snapshot(at, revision) {
     fs.mkdirSync(at.snapshots, { recursive: true, mode: 0o700 });
     const data = fs.realpathSync(at.data);
     const target = fs.realpathSync(at.snapshots);
@@ -195,7 +217,7 @@ function snapshot(at) {
     if (relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative))) {
         throw Error('Le répertoire de sauvegarde doit être extérieur aux données MeshCentral.');
     }
-    const backup = fs.mkdtempSync(path.join(target, shortRevision + '-'));
+    const backup = fs.mkdtempSync(path.join(target, revision + '-'));
     run('cp', ['-a', data, path.join(backup, 'data')]);
     console.log('Sauvegarde locale des données : ' + backup);
 }
@@ -238,6 +260,7 @@ async function swapRelease({ app, candidate, saved, service, saveData, verify })
 
 async function main() {
     const args = process.argv.slice(2);
+    const release = releaseFor(args);
     const mode = args[0] || '--check';
     if (args.length > 1 || !['--check', '--probe', '--prepare', '--activate', '--rollback'].includes(mode)) {
         throw Error('Usage : sh update.sh [--check|--probe|--prepare|--activate|--rollback]');
@@ -248,38 +271,38 @@ async function main() {
         console.log('Sonde HTTPS OK sur / et /v2.');
         return;
     }
-    const at = locations();
-    checkInstallation(mode === '--rollback' ? { ...at, app: at.previous } : at);
+    const at = locations(release);
+    checkInstallation(mode === '--rollback' ? { ...at, app: at.previous } : at, release.sourceVersion);
     if (mode === '--check') {
-        verifyOverlay(at.lot);
+        verifyOverlay(at.lot, release);
         run('git', ['--version']);
         run('tar', ['--version'], { capture: true });
         npm(['--version'], at.modules);
-        if (fs.existsSync(at.staged)) verifyPrepared(at.staged);
-        console.log('Contrôle OK pour ' + shortRevision + '. Paquet : ' + at.app + '. Données : ' + at.data);
+        if (fs.existsSync(at.staged)) verifyPrepared(at.staged, release);
+        console.log('Contrôle OK pour ' + release.revision + '. Paquet : ' + at.app + '. Données : ' + at.data);
         return;
     }
 
     fs.mkdirSync(at.lock);
     try {
         if (mode === '--prepare') {
-            prepare(at, verifyOverlay(at.lot), requestedLanguages());
+            prepare(at, verifyOverlay(at.lot, release), requestedLanguages(), release);
             return;
         }
         if (process.platform !== 'linux') throw Error('La bascule du service systemd s’exécute sur le serveur Linux.');
         const activating = mode === '--activate';
         const origin = healthOrigin();
         if (activating) {
-            verifyPrepared(at.staged);
+            verifyPrepared(at.staged, release);
             await probeRoutes(origin);
         }
         await swapRelease({
             app: at.app, candidate: activating ? at.staged : at.previous,
             saved: activating ? at.previous : at.staged,
-            service: systemd(at.app), saveData: () => snapshot(at), verify: () => waitForRoutes(origin)
+            service: systemd(at.app), saveData: () => snapshot(at, release.revision), verify: () => waitForRoutes(origin)
         });
         console.log('Sonde HTTPS OK sur / et /v2.');
-        console.log(activating ? 'Code ' + shortRevision + ' actif. Code précédent : ' + at.previous : 'Ancien code MeshCentral remis en service.');
+        console.log(activating ? 'Code ' + release.revision + ' actif. Code précédent : ' + at.previous : 'Ancien code MeshCentral remis en service.');
     } finally {
         fs.rmdirSync(at.lock);
     }

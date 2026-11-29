@@ -516,3 +516,51 @@ Résultats des contrôles
 
 Le retour arrière avec systemd et la sonde depuis le serveur cible
 restent à vérifier sur Linux.
+
+### Passage à MeshCentral 1.3.2 sur upstream f6069445
+
+La copie de recette part du lot 1.3.1 et de ses données NeDB de test.
+La source officielle `f606944569b0a49ac09978e0ddc31375608d9dc2` est
+préparée avec la surcouche `5059e99d` et la sonde du lot précédent.
+
+Critères d’acceptation
+
+- Le paquet préparé indique 1.3.2 et sa révision officielle. La
+  préparation conserve le paquet actif et les données. Après bascule,
+  `/` sert le legacy et `/v2` sert la console 2026. La sonde HTTPS
+  vérifie les deux mires avec la validation du certificat.
+- Sur une même session avec MFA, la liste et la fiche restent accessibles
+  selon les droits du compte. Le compte en lecture seule conserve le
+  filtre et le focus en revenant à la liste. Il peut repasser sur le
+  legacy et revenir sur `/v2` sans se reconnecter.
+- Un échec après démarrage permet de retrouver le paquet 1.3.1 et la
+  copie prête 1.3.2. Le retour arrière de code conserve les données.
+
+Résultats des contrôles
+
+- Sous Windows avec Node 24.14.1, `--check` et `--prepare` ont accepté
+  1.3.2. `npm ci` a installé le verrou du lot. Les empreintes du manifeste,
+  du verrou, de la configuration active et de la base de test sont restées
+  identiques pendant la préparation. La commande de contrôle 1.3.1 reste
+  utilisable depuis le dossier de la livraison historique.
+- Une instance 1.3.2 démarrée au chemin actif `node_modules/meshcentral`
+  a passé la sonde sur les deux mires derrière un relais HTTPS local
+  avec l’autorité de test. En une recette Edge, un compte en lecture seule
+  a passé l’authentification par mot de passe et TOTP, le filtre, la fiche
+  et le retour au clavier. Les actions de contrôle sont restées masquées
+  et le passage entre `/` et `/v2` a conservé la session. Le repli
+  upstream avec `minify=1` a fonctionné. Aucune exception JavaScript
+  n’a été relevée sur ce parcours.
+- Des renommages de dossiers réels avec service simulé ont validé
+  l’activation, le retour automatique après une sonde en échec et le
+  retour manuel vers 1.3.1. Les empreintes de la configuration et des
+  données de test sont restées stables au cours des bascules.
+- L’audit du verrou de production déployable relève cinq entrées
+  modérées, aucune haute ou critique. Les quatre mises à jour de
+  dépendances MIT de la référence officielle sont intégrées. Les deux
+  entrées `qs` et l’entrée `graceful-fs` conservent leur version de
+  `109d029d` pour appliquer la règle de licence.
+
+La bascule systemd et la reconnexion d’agents réels restent à vérifier
+sur le serveur Linux. Le déploiement 1.3.2 n’a pas été exécuté sur la
+production.
