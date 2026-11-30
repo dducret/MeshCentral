@@ -12275,6 +12275,9 @@
             x += '</div>'
             xxdialogTag = 'clipboard';
             setModalContent('xxAddAgent', "Remote Clipboard", x);
+            var cancelButton = Q('idx_dlgCancelButton'), cancelLabel = cancelButton.textContent, clipModal = Q('xxAddAgentModal');
+            clipModal.addEventListener('show.bs.modal', function () { QV('idx_dlgOkButton', false); cancelButton.textContent = "Close"; }, { once: true });
+            clipModal.addEventListener('hidden.bs.modal', function () { cancelButton.textContent = cancelLabel; }, { once: true });
             showModal('xxAddAgentModal', 'idx_dlgOkButton');
             Q('d2clipText').focus();
         }
