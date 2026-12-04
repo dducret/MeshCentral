@@ -580,3 +580,7 @@ et le bouton « Clear » dépassait son bord droit de 46 px.
   à la racine a conservé la session et l’interface historique.
 - Le test clavier a aussi relevé que le raccourci global de la console
   intercepte Entrée sur le bouton. Le correctif porte sur la largeur.
+- L’installateur a été vérifié sur des fichiers du paquet 1.3.2 avec
+  puis sans marqueur de migration. Dans le second cas, il reconnaît la
+  surcouche, le gabarit et la feuille attendus. Il refuse un gabarit,
+  une feuille ou un marqueur incompatibles avant d’écrire la feuille.
