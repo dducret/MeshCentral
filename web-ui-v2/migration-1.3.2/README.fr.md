@@ -87,3 +87,23 @@ sh ./update.sh --rollback
 
 Le retour arrière de code conserve les données courantes.
 La sauvegarde antérieure se trouve sous `/opt/meshcentral/migration-backups/`.
+
+## Correctif de largeur de la console serveur
+
+Le lot incrémental corrige le bouton « Clear » coupé au bord droit dans
+« My Server → Console » sur `/v2`. Sur une installation active 1.3.2
+`f6069445`, extrais le ZIP dans un dossier distinct et applique la feuille
+de style.
+
+```sh
+unzip -o /home/sdic/MeshCentral-Web-V2-Console-Clear-f6069445.zip -d /home/sdic/console-clear
+cd /home/sdic/console-clear/web-ui-v2/migration-1.3.2
+node ./console-width.cjs --check
+node ./console-width.cjs --apply
+```
+
+Le script vérifie la révision et les empreintes, puis actualise la feuille
+servie et son empreinte de migration. Il s’applique sans redémarrage.
+Recharge `/v2` avec Ctrl+F5 pour récupérer la feuille corrigée. Si tu
+reconstruis le paquet à partir du ZIP de migration 1.3.2 d’origine,
+réapplique ce correctif après la bascule.

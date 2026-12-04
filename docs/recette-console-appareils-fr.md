@@ -564,3 +564,19 @@ Résultats des contrôles
 La bascule systemd et la reconnexion d’agents réels restent à vérifier
 sur le serveur Linux. Le déploiement 1.3.2 n’a pas été exécuté sur la
 production.
+
+### Largeur de la console serveur sur `/v2`
+
+Dans « My Server → Console », la sortie était dimensionnée sur la
+largeur de la fenêtre. À 1 520 px, le tableau dépassait la colonne
+et le bouton « Clear » dépassait son bord droit de 46 px.
+
+- Dans Edge sur la copie 1.3.2, le bouton était entièrement visible à
+  1 520 px en clair et à 768 px en sombre. Une longue ligne de sortie
+  n’a pas élargi le tableau. La tabulation a atteint « Clear » et le
+  clic a effacé le texte. Contrastes mesurés à 4,50:1 et 4,96:1.
+- Le contrôle du paquet, l’application en service et sa réexécution
+  sans modification supplémentaire ont réussi sur la copie. Le retour
+  à la racine a conservé la session et l’interface historique.
+- Le test clavier a aussi relevé que le raccourci global de la console
+  intercepte Entrée sur le bouton. Le correctif porte sur la largeur.

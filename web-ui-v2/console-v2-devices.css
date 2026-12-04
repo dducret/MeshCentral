@@ -1040,6 +1040,23 @@ body.is-mobile :is(#p16title, #p17title) .fs-4 {
     color: var(--console-text) !important;
 }
 
+#p15 #consoleTable {
+    table-layout: fixed;
+}
+
+#p15 #p15agentConsoleText {
+    width: 100%;
+}
+
+#p15 .areaHead > .ms-auto {
+    min-width: 0;
+    flex-wrap: wrap;
+}
+
+#p15 #p15coreName {
+    overflow-wrap: anywhere;
+}
+
 @media (min-width: 1120px) {
     body.fullscreen:not(.menu_stack, .arg_hide, .login, .fulldesk, .is-mobile) #container {
         grid-template-columns: 9.5rem minmax(0, 1fr);
