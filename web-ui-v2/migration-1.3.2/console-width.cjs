@@ -5,7 +5,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 
-const expectedUpstream = 'f606944569b0a49ac09978e0ddc31375608d9dc2';
+const revisions = new Map([
+    ['1.3.1', '109d029ded08606495a9c712102525a026269633'],
+    ['1.3.2', 'f606944569b0a49ac09978e0ddc31375608d9dc2']
+]);
 const correctedHash = '4398d169f237cdb8ce358ccabfee9810a207c09d2c32ef38e328b48e0f3e6e55';
 const overlayServerHash = '7cce19278168c3919c6ec0f08a07c59c0771483b6993100e537f47a61a7b6d6a';
 const knownHashes = [
@@ -61,32 +64,33 @@ function replace(file, bytes) {
 
 function update(app, apply) {
     const pkg = readJson(path.join(app, 'package.json'));
+    const expectedUpstream = revisions.get(pkg.version);
+    if (pkg.name !== 'meshcentral' || !expectedUpstream) {
+        throw Error('Paquet MeshCentral 1.3.1 ou 1.3.2 attendu dans ' + app + '. Version lue : ' + pkg.version);
+    }
     const markerFile = path.join(app, '.meshcentral-migration.json');
     const marker = readMarker(markerFile);
-    if (pkg.name !== 'meshcentral' || pkg.version !== '1.3.2') {
-        throw Error('Paquet MeshCentral 1.3.2 attendu dans ' + app + '. Version lue : ' + pkg.version);
+    if (marker !== undefined && marker?.upstream !== expectedUpstream) {
+        throw Error('Révision ' + expectedUpstream.slice(0, 8) + ' attendue dans le marqueur de migration.');
     }
-    if (marker === undefined) {
-        verifyOverlay(app);
-    } else if (marker?.upstream !== expectedUpstream) {
-        throw Error('Révision f6069445 attendue dans le marqueur de migration.');
-    }
+    const recorded = marker?.files?.[asset];
+    if (recorded === undefined) verifyOverlay(app);
+
     const cssFile = path.join(app, asset);
     const installed = hash(fs.readFileSync(cssFile));
-    const recorded = marker === undefined ? installed : marker.files?.[asset];
-    if (!knownHashes.includes(installed) || !knownHashes.includes(recorded)) {
+    if (!knownHashes.includes(installed) || (recorded !== undefined && !knownHashes.includes(recorded))) {
         throw Error('La feuille CSS installée ou son empreinte diffère du lot attendu.');
     }
     const css = readText(path.join(__dirname, '..', 'console-v2-devices.css'));
     if (hash(css) !== correctedHash) throw Error('Empreinte de la feuille CSS du correctif invalide.');
     if (apply) {
         if (installed !== correctedHash) replace(cssFile, css);
-        if (marker !== undefined && recorded !== correctedHash) {
+        if (recorded !== undefined && recorded !== correctedHash) {
             marker.files[asset] = correctedHash;
             replace(markerFile, JSON.stringify(marker, null, 2) + '\n');
         }
     }
-    console.log(apply || (installed === correctedHash && recorded === correctedHash)
+    console.log(apply || (installed === correctedHash && (recorded === undefined || recorded === correctedHash))
         ? 'Correctif de largeur de la console /v2 en place.'
         : 'Correctif de largeur de la console /v2 applicable.');
 }

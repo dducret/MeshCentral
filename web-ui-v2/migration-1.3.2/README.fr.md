@@ -108,8 +108,9 @@ Recharge `/v2` avec Ctrl+F5 pour récupérer la feuille corrigée. Si tu
 reconstruis le paquet à partir du ZIP de migration 1.3.2 d’origine,
 réapplique ce correctif après la bascule.
 
-Si le paquet 1.3.2 a été installé sans marqueur de migration, le
-complément `MeshCentral-Web-V2-Console-Clear-Compat.zip` se superpose au
-dossier `/home/sdic/console-clear`. Le script vérifie alors la surcouche
-serveur, les contrôles du gabarit et l’empreinte de la feuille. Le
-marqueur de migration est actualisé seulement s’il existe.
+Le complément `MeshCentral-Web-V2-Console-Clear-131-132.zip` se
+superpose au dossier `/home/sdic/console-clear`. Il reconnaît aussi un
+paquet 1.3.1 avec la même surcouche. Quand le marqueur ne suit pas la
+feuille, le script vérifie la surcouche serveur, les contrôles du
+gabarit et l’empreinte de la feuille. Il actualise l’empreinte de
+migration seulement si elle est déjà présente dans le marqueur.

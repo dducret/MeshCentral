@@ -584,3 +584,8 @@ et le bouton « Clear » dépassait son bord droit de 46 px.
   puis sans marqueur de migration. Dans le second cas, il reconnaît la
   surcouche, le gabarit et la feuille attendus. Il refuse un gabarit,
   une feuille ou un marqueur incompatibles avant d’écrire la feuille.
+- Sur une copie 1.3.1, la recette Edge a confirmé l’application en
+  service, la visibilité de « Clear » à 1 520 px et à 768 px,
+  l’effacement au clic et le retour au legacy avec la même session.
+  Le test du paquet 1.3.1 avec le marqueur de `109d029d` confirme que
+  sa liste d’empreintes est préservée.
