@@ -589,3 +589,35 @@ et le bouton « Clear » dépassait son bord droit de 46 px.
   l’effacement au clic et le retour au legacy avec la même session.
   Le test du paquet 1.3.1 avec le marqueur de `109d029d` confirme que
   sa liste d’empreintes est préservée.
+
+### Mise à jour upstream ab429b86
+
+La préparation 1.3.2 part du code officiel
+`ab429b865061bcaad3a9f7be030ddb224a935fea`. L’adaptation de la
+surcouche réutilise les options d’agents du gabarit officiel et
+conserve sa nouvelle fonction de notification. Le style du bouton
+« Clear » fait partie de la copie préparée.
+
+- Les contrôles de la surcouche passent sur `ab429b86`, `f6069445`
+  et le paquet npm officiel 1.3.1. La préparation à partir de 1.3.1
+  a produit la copie prévue sans modifier les empreintes du paquet
+  actif et des données de test.
+- Dans Edge sur la copie 1.3.2, la sonde HTTPS a reconnu les deux mires.
+  Un compte restreint a passé l’authentification MFA, filtré la liste,
+  ouvert la fiche et retrouvé le filtre et le focus au clavier. Le
+  passage à `/` et le retour à `/v2` ont conservé la session. Le repli
+  avec `minify=1` et le nouveau dialogue Bootstrap ont fonctionné sans
+  exception JavaScript.
+- La vue générée contient l’option iOS du sélecteur d’invitation et
+  reprend la fonction de notification officielle. Le contrôle de
+  largeur de la console figure dans le CSS servi.
+- La bascule et les retours arrière automatique et manuel ont été
+  vérifiés par renommage réel des répertoires avec service simulé.
+  La version 1.3.1 et les données de recette ont été retrouvées.
+- La dépendance directe `ws` est passée de 8.21.1 à 8.23.1 sous MIT
+  pour GHSA-37g9-w4hg-h9qr. Le verrou conserve la branche 7 de `ws`
+  à 7.5.14. L’audit de production relève quatre entrées modérées,
+  aucune haute ou critique.
+
+La bascule systemd, la reconnexion des agents réels et les parcours
+d’invitation et de partage sur appareil iOS restent à vérifier.

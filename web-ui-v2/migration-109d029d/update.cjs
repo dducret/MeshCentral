@@ -26,7 +26,9 @@ function releaseFor(args) {
     }
     return {
         ...manifest, directory, revision: manifest.upstream.slice(0, 8),
-        sourceVersion: manifest.sourceVersion || '1.3.1', targetVersion: manifest.targetVersion || '1.3.1',
+        sourceVersions: manifest.sourceVersions || [manifest.sourceVersion || '1.3.1'],
+        targetVersion: manifest.targetVersion || '1.3.1',
+        lockPatches: manifest.lockPatches || (manifest.lockPatch ? [manifest.lockPatch] : []),
         files: [...verifiedFiles, ...(manifest.additionalVerifiedFiles || [])]
     };
 }
@@ -80,14 +82,16 @@ function locations(release) {
     };
 }
 
-function verifyPackage(app, version) {
+function verifyPackage(app, versions) {
     if (!fs.lstatSync(app).isDirectory()) throw Error('Le paquet MeshCentral doit être un répertoire réel.');
     const info = JSON.parse(fs.readFileSync(path.join(app, 'package.json'), 'utf8'));
-    if (info.name !== 'meshcentral' || info.version !== version) throw Error('Installation MeshCentral ' + version + ' attendue : ' + app);
+    if (info.name !== 'meshcentral' || !versions.includes(info.version)) {
+        throw Error('Installation MeshCentral ' + versions.join(' ou ') + ' attendue : ' + app);
+    }
 }
 
-function checkInstallation(at, version) {
-    verifyPackage(at.app, version);
+function checkInstallation(at, versions) {
+    verifyPackage(at.app, versions);
     if (!fs.statSync(path.join(at.data, 'config.json')).isFile()) throw Error('Indiquer le répertoire de données actif avec MC_DATA.');
 }
 
@@ -103,10 +107,12 @@ function verifyOverlay(root, release) {
 }
 
 function verifyPrepared(app, release) {
-    verifyPackage(app, release.targetVersion);
+    verifyPackage(app, [release.targetVersion]);
     const marker = JSON.parse(fs.readFileSync(path.join(app, releaseMarker), 'utf8'));
+    const files = fileHashes(app, release.files);
     if (marker.upstream !== release.upstream || marker.overlay !== release.overlay ||
-        JSON.stringify(marker.files) !== JSON.stringify(fileHashes(app, release.files))) {
+        JSON.stringify(marker.files) !== JSON.stringify(files) ||
+        (release.lockSha256 && files['package-lock.json'] !== release.lockSha256)) {
         throw Error('La copie préparée a changé. Repartir d’une préparation vérifiée.');
     }
 }
@@ -158,10 +164,13 @@ function prepare(at, overlay, languages, release) {
         if (fetched !== release.upstream) throw Error('La révision officielle récupérée diffère de la révision attendue.');
         run('git', ['-C', repo, 'archive', '--format=tar', '--output=' + archive, fetched]);
         run('tar', ['-xf', archive, '-C', app]);
-        verifyPackage(app, release.targetVersion);
+        verifyPackage(app, [release.targetVersion]);
 
         run(process.execPath, [overlay, app, '--check']);
-        if (release.lockPatch) applyPatch(app, path.join(release.directory, release.lockPatch));
+        for (const patch of release.lockPatches) applyPatch(app, path.join(release.directory, patch));
+        if (release.lockSha256 && sha(fs.readFileSync(path.join(app, 'package-lock.json'))) !== release.lockSha256) {
+            throw Error('Le verrou npm préparé diffère du lot attendu.');
+        }
         npm(['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], app);
         applyPatch(app, path.join(__dirname, 'node-module-resolution.patch'));
         run(process.execPath, [overlay, app]);
@@ -272,7 +281,7 @@ async function main() {
         return;
     }
     const at = locations(release);
-    checkInstallation(mode === '--rollback' ? { ...at, app: at.previous } : at, release.sourceVersion);
+    checkInstallation(mode === '--rollback' ? { ...at, app: at.previous } : at, release.sourceVersions);
     if (mode === '--check') {
         verifyOverlay(at.lot, release);
         run('git', ['--version']);
