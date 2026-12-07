@@ -628,3 +628,12 @@ Git configuré sans conversion de fins de ligne. Après normalisation,
 `--prepare` et `--check` passent sur la copie en LF, le paquet existant
 en CRLF passe aussi `--check`, et un changement de version dans le
 verrou reste refusé. La copie en LF installe `ws@8.23.1`.
+
+Le retour terrain a montré un refus de connexion HTTPS pendant la
+bascule et la vérification du retour arrière. Les deux mires étaient
+de nouveau accessibles après cette tentative. Sur un serveur HTTPS
+local ouvert après 7,8 secondes, le contrôle précédent échoue tandis
+que le délai corrigé accepte le service dès qu’il répond. Un refus
+persistant échoue à l’échéance. Une interface incorrecte déclenche
+toujours le retour arrière, dont le redémarrage différé a été vérifié
+avec un service simulé.

@@ -47,6 +47,12 @@ deux mires en HTTPS. Si la base est externe, fais sa sauvegarde avec son
 outil habituel avant la bascule. Une fois les mires validées, contrôle la
 connexion, le parcours avec un compte restreint et la reconnexion des agents.
 
+Après le démarrage du processus, la sonde laisse jusqu’à 90 secondes
+au service web pour répondre en cas de refus de connexion, de délai
+réseau ou de réponse temporaire d’un proxy (502, 503 ou 504). Elle
+garde quatre essais pour une réponse persistante qui ne correspond pas
+aux mires attendues. Le retour arrière utilise la même attente.
+
 Le paquet précédent est conservé sous
 `/opt/meshcentral/node_modules/.meshcentral-before-ab429b86`. En cas
 d’échec de démarrage ou de la sonde après la bascule, le script restaure
