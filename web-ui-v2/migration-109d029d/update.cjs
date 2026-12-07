@@ -53,6 +53,10 @@ function npm(args, cwd) {
 
 function sha(data) { return createHash('sha256').update(data).digest('hex'); }
 
+function textHash(file) {
+    return sha(fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n'));
+}
+
 function fileHashes(root, files) {
     return Object.fromEntries(files.map(file => [file, sha(fs.readFileSync(path.join(root, file)))]));
 }
@@ -99,7 +103,7 @@ function verifyOverlay(root, release) {
     const source = path.join(root, 'web-ui-v2');
     for (const file of release.overlayFiles) {
         const name = path.join(source, file.path);
-        if (!fs.existsSync(name) || sha(fs.readFileSync(name, 'utf8').replace(/\r\n/g, '\n')) !== file.sha256) {
+        if (!fs.existsSync(name) || textHash(name) !== file.sha256) {
             throw Error('Source de la surcouche différente : ' + name + '. Indiquer avec MC_LOT une copie du lot ' + release.overlay.slice(0, 8) + '.');
         }
     }
@@ -111,9 +115,15 @@ function verifyPrepared(app, release) {
     const marker = JSON.parse(fs.readFileSync(path.join(app, releaseMarker), 'utf8'));
     const files = fileHashes(app, release.files);
     if (marker.upstream !== release.upstream || marker.overlay !== release.overlay ||
-        JSON.stringify(marker.files) !== JSON.stringify(files) ||
-        (release.lockSha256 && files['package-lock.json'] !== release.lockSha256)) {
+        JSON.stringify(marker.files) !== JSON.stringify(files)) {
         throw Error('La copie préparée a changé. Repartir d’une préparation vérifiée.');
+    }
+    verifyLock(app, release);
+}
+
+function verifyLock(app, release) {
+    if (release.lockSha256 && textHash(path.join(app, 'package-lock.json')) !== release.lockSha256) {
+        throw Error('Le verrou npm préparé diffère du lot attendu.');
     }
 }
 
@@ -168,9 +178,7 @@ function prepare(at, overlay, languages, release) {
 
         run(process.execPath, [overlay, app, '--check']);
         for (const patch of release.lockPatches) applyPatch(app, path.join(release.directory, patch));
-        if (release.lockSha256 && sha(fs.readFileSync(path.join(app, 'package-lock.json'))) !== release.lockSha256) {
-            throw Error('Le verrou npm préparé diffère du lot attendu.');
-        }
+        verifyLock(app, release);
         npm(['ci', '--omit=dev', '--ignore-scripts', '--no-audit', '--no-fund'], app);
         applyPatch(app, path.join(__dirname, 'node-module-resolution.patch'));
         run(process.execPath, [overlay, app]);

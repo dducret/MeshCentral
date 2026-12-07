@@ -621,3 +621,10 @@ conserve sa nouvelle fonction de notification. Le style du bouton
 
 La bascule systemd, la reconnexion des agents réels et les parcours
 d’invitation et de partage sur appareil iOS restent à vérifier.
+
+Le contrôle initial fixait une empreinte calculée sur un verrou avec
+des fins de ligne CRLF. Le refus du verrou en LF a été reproduit avec
+Git configuré sans conversion de fins de ligne. Après normalisation,
+`--prepare` et `--check` passent sur la copie en LF, le paquet existant
+en CRLF passe aussi `--check`, et un changement de version dans le
+verrou reste refusé. La copie en LF installe `ws@8.23.1`.

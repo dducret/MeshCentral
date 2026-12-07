@@ -11,7 +11,7 @@
     "../migration-1.3.2/npm-lock-compat.patch",
     "npm-ws-security.patch"
   ],
-  "lockSha256": "acafbf28a39016cff722f11b8045e7c41f020352de18fb05d5291207c2185436",
+  "lockSha256": "f66b575a63eb0a4b72dc4e195daa0f3cafc318a365cf3e6d3e87bb98cd097d5d",
   "additionalVerifiedFiles": [
     "package.json",
     "web-ui-v2/server.cjs",
