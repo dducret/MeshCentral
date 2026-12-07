@@ -6,9 +6,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
-function applyPatch(directory, name, ...options) {
-    const patch = path.join(__dirname, name + '.patch');
-    const input = fs.readFileSync(patch, 'utf8').replace(/\r\n/g, '\n');
+function readPatch(name) {
+    return fs.readFileSync(path.join(__dirname, name + '.patch'), 'utf8').replace(/\r\n/g, '\n');
+}
+
+function applyPatch(directory, input, ...options) {
     const env = { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(directory) };
     const result = spawnSync('git', ['apply', ...options, '-'], { cwd: directory, env, input, encoding: 'utf8' });
     if (result.error) throw result.error;
@@ -19,14 +21,25 @@ function requireSuccess(result, message) {
     if (result.status !== 0) throw Error(message + '\n' + result.stderr.trim());
 }
 
+function consolePatch(template) {
+    // Keep the upstream options, including agent types added in later releases.
+    const field = /^([ \t]*x \+= )addHtmlFormFloating\("Agents", ('<select id=d2agentType .+)$/m.exec(template);
+    if (!field) throw Error('Le champ des agents pour les invitations a changé.');
+    return readPatch('console-view')
+        .replace(/^-[ \t]*x \+= addHtmlFormFloating\("Agents", '<select id=d2agentType .+$/m, () => '-' + field[0])
+        .replace(/^\+[ \t]*x \+= invitationField\('d2agentType', "Agents", '<select id=d2agentType .+$/m,
+            () => '+' + field[1] + "invitationField('d2agentType', \"Agents\", " + field[2]);
+}
+
 function generateView(source) {
     const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'meshcentral-web-v2-'));
     const views = path.join(scratch, 'views');
     const template = path.join(views, 'default3.handlebars');
     try {
         fs.mkdirSync(views);
-        fs.writeFileSync(template, fs.readFileSync(source, 'utf8').replace(/\r\n/g, '\n'));
-        requireSuccess(applyPatch(scratch, 'console-view'), 'Le gabarit Bootstrap a changé. Revoir console-view.patch.');
+        const original = fs.readFileSync(source, 'utf8').replace(/\r\n/g, '\n');
+        fs.writeFileSync(template, original);
+        requireSuccess(applyPatch(scratch, consolePatch(original)), 'Le gabarit Bootstrap a changé. Revoir console-view.patch.');
         return fs.readFileSync(template);
     } finally {
         if (fs.existsSync(template)) fs.unlinkSync(template);
@@ -38,10 +51,11 @@ function generateView(source) {
 function selectServerPatch(app, patches) {
     const failures = [];
     for (const name of patches) {
-        const check = applyPatch(app, name, '--check', '--ignore-space-change');
-        if (check.status === 0) return { name, applied: false };
-        const reverse = applyPatch(app, name, '--check', '--reverse', '--ignore-space-change');
-        if (reverse.status === 0) return { name, applied: true };
+        const input = readPatch(name);
+        const check = applyPatch(app, input, '--check', '--ignore-space-change');
+        if (check.status === 0) return { input, applied: false };
+        const reverse = applyPatch(app, input, '--check', '--reverse', '--ignore-space-change');
+        if (reverse.status === 0) return { input, applied: true };
         failures.push(name + '.patch\n' + check.stderr.trim());
     }
     throw Error('Les points d’intégration serveur ont changé.\n' + failures.join('\n'));
@@ -79,7 +93,7 @@ function prepare(app, checkOnly) {
     }
     fs.writeFileSync(target, view);
     for (const patch of serverPatches) {
-        if (!patch.applied) requireSuccess(applyPatch(app, patch.name, '--ignore-space-change'), 'Échec de l’application du patch serveur.');
+        if (!patch.applied) requireSuccess(applyPatch(app, patch.input, '--ignore-space-change'), 'Échec de l’application du patch serveur.');
     }
 }
 

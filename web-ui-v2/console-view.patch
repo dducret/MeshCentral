@@ -1604,7 +1604,7 @@ diff --git a/views/default3.handlebars b/views/default3.handlebars
              var arrow = document.querySelector('.userDropdownUISettings .fa-chevron-right');
              if (arrow) arrow.style.transform = '';
          }
-@@ -23317,11 +23408,97 @@
+@@ -23317,9 +23408,95 @@
              if (((b & 8) || x) && f) f(x, t);
          }
  
@@ -1701,8 +1701,6 @@ diff --git a/views/default3.handlebars b/views/default3.handlebars
 -            else if (xxcurrentView == 1) { mainUpdate(4); }
 +            if ((xxcurrentView == 1) || devicePreviewActive) { mainUpdate(4); }
          }
-         function messagebox(t, m) { setSessionActivity(); QH('id_dialogMessage', m); setDialogMode(1, t, 1); }
-         function statusbox(t, m) { setSessionActivity(); QH('id_dialogMessage', m); setDialogMode(1, t); }
 @@ -23331,8 +23508,13 @@
              setSessionActivity();
              if (xxdialogMode || (goBackStack.length == 0)) return;
