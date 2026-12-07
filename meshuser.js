@@ -4272,7 +4272,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                     if (common.validateString(command.nodeid, 1, 1024) == false) break; // Check nodeid
                     parent.GetNodeWithRights(domain, user, command.nodeid, function (node, rights, visible) {
                         // Only allow use of devices with full rights
-                        if ((node == null) || (visible == false) || (rights != 0xFFFFFFFF) || (node.agent == null) || (node.agent.id != 14) || (node.pmt == null)) return;
+                        if ((node == null) || (visible == false) || (rights != 0xFFFFFFFF) || (node.agent == null) || (node.agent.id != 14 && node.agent.id != 46) || (node.pmt == null)) return;
 
                         // Encode the cookie
                         const code = Buffer.from(user.name).toString('base64');
@@ -4417,6 +4417,15 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
                             });
                         }
                     } else if ((idtype == 'user') && ((user.siteadmin & 2) != 0)) {
+                        var chguser = parent.users[command.id];
+                        if (chguser == null) break;
+                        
+                        // Only a full admin can read the notes of another full admin.
+                        if ((chguser.siteadmin === SITERIGHT_ADMIN) && (user.siteadmin !== SITERIGHT_ADMIN)) break;
+                        
+                        // If a manager has groups, we verify that the goal is in the same group.
+                        if ((user.groups != null) && (user.groups.length > 0) && ((chguser.groups == null) || (findOne(chguser.groups, user.groups) == false))) break;
+
                         // Get the notes about this node
                         db.Get('nt' + command.id, function (err, notes) {
                             try {
@@ -5039,7 +5048,7 @@ module.exports.CreateMeshUser = function (parent, db, ws, req, args, domain, use
             case 'setpluginpermissions': {
                 if ((user.siteadmin != SITERIGHT_ADMIN) || (parent.parent.pluginHandler == null)) break; // Must be full admin
                 parent.parent.pluginHandler.setPluginPermissions(command.plugin, command.data, function(err) {
-                    try { ws.send(JSON.stringify({ action: 'pluginPermissionsSet', plugin: command.plugin, success: !err, error: err })); } catch (ex) { }
+                    try { ws.send(JSON.stringify({ action: 'pluginPermissionsSet', plugin: command.plugin, success: !err, error: err ? String(err.message || err) : null })); } catch (ex) { }
                 });
                 break;
             }
