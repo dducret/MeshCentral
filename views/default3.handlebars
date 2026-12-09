@@ -2539,7 +2539,7 @@
             QV('uiViewButton5', !(args.hide & 4)); // Hide the footer toggle button if footer is hidden anyway.
             QV('toggleFooterMenuItem', !(args.hide & 4)); // Hide the footer toggle menu item if footer is hidden anyway.
             QV('toggleNightMenuItem', ((features2 & 0x00100000) == 0) && ((features2 & 0x00200000) == 0)); // Hide night mode toggle if permanent night (1) or day (2) mode is set
-            //QV('toggleModernUIMenuItem', ((features2 & 0x80000000) == 0)); // Show only if allowed and not forced siteStyle=3
+            QV('toggleModernUIMenuItem', ((features2 & 0x40000000) != 0)); // Show only when the modern UI toggle is allowed
             updateMobileTopBarVisibility();
             adjustPanels();
 
@@ -5110,7 +5110,7 @@
                     break;
                 }
                 case 'pluginError': {
-                    setModalContent('xxAddAgent', "Plugin Error", message.msg);
+                    setModalContent('xxAddAgent', "Plugin Error", EscapeHtml(message.msg));
                     showModal('xxAddAgentModal', 'idx_dlgOkButton');
                     break;
                 }
@@ -7103,10 +7103,11 @@
         }
 
         // Bootstrap drops hide() during the fade-in, which left tiny-file uploads with a stuck-open dialog.
-        // Defer the hide until shown.bs.modal fires if the modal has not finished showing yet.
+        // Defer the hide until shown.bs.modal fires if the modal is still fading in. With no modal open there is
+        // nothing to hide, and a pending hide would hold back every later showModal().
         function hideModal() {
             if (xxModal == null) return;
-            if (xxModalShown) { xxModal.hide(); } else { xxModalHidePending = true; }
+            if (xxModalShown) { xxModal.hide(); } else if (xxModal._isShown) { xxModalHidePending = true; }
         }
 
         function copyAgentIdValue(id) {
@@ -17545,30 +17546,29 @@
             Q('dbackup_password').focus();
             return false;
         }
+        var backup_statusShowCount = null;
         function backup_enterPassword() {
             meshserver.send({ action: 'serverbackuppassword', check: false, prepare: true, password: Q('dbackup_password').value, override: Q('doverrulepw').checked });
             // Keep the dialog open as a status box, with only the Cancel button to close it
             setModalContent('xxAddAgent', "Download server backup", "Preparing server backup, this can take a few minutes. The download will start when it is ready.");
             QV('idx_dlgOkButton', false);
+            backup_statusShowCount = xxModal._showCount;
             return false;
         }
         function server_backupReady(message) {
-            hideModal();
-            if (!message.ok) { backup_showMessage(EscapeHtml(message.msg ? message.msg : "Backup error.")); return; }
+            // Only close the status box, it may have been cancelled and another dialog opened since
+            if ((xxModal != null) && (xxModal._showCount === backup_statusShowCount)) { hideModal(); }
+            backup_statusShowCount = null;
+            if (!message.ok) { messagebox("Download server backup", EscapeHtml(message.msg ? message.msg : "Backup error.")); return; }
             // Navigating the page makes Firefox drop the control web socket and the reconnect reload cancels the download, and
             // downloadFile() removes its frame after 10s, before a big backup is ready. Downloads never fire onload, errors do.
             var f = Q('fileDownloadFrame');
             f.onload = function () {
                 f.onload = null;
                 var x = ''; try { x = EscapeHtml(f.contentDocument.body.innerText); } catch (ex) { }
-                backup_showMessage(x);
+                messagebox("Download server backup", x);
             };
             f.src = '{{{domainurl}}}backup.zip' + ((urlargs.key)?('?key=' + urlargs.key):'');
-        }
-        function backup_showMessage(x) {
-            var show = function () { setModalContent('xxAddAgent', "Download server backup", x); showModal('xxAddAgentModal', 'idx_dlgOkButton'); };
-            // The status dialog may still be fading out, and Bootstrap ignores show() mid-transition
-            if (xxModal) { Q('xxAddAgentModal').addEventListener('hidden.bs.modal', show, { once: true }); } else { show(); }
         }
 
         function server_showRestoreDlg() {
@@ -23371,11 +23371,7 @@
             if (idtype == 'account') { go(2); }
             if (idtype == 'events') { go(3); }
             if (idtype == 'users') { go(4); }
-            if (idtype == 'files') {
-                // Remind the user to add two factor authentication
-                if ((features & 0x00040000) && !((userinfo.otpsecret == 1) || (userinfo.otphkeys > 0) || (userinfo.otpkeys > 0) || ((features & 0x00800000) && (userinfo.otpekey == 1)))) { setDialogMode(2, "Account Security", 1, null, "Unable to access this feature until two-factor authentication is enabled. This is required for extra security. Go to the \"My Account\" and look at the \"Account Security\" section."); return; }
-                go(5);
-            }
+            if (idtype == 'files') { go(5); }
             if (idtype == 'server') { go(6); }
         }
 
@@ -23388,7 +23384,7 @@
             // Remind the user to add two factor authentication
             if ((features & 0x00040000) && (count2factoraAuths() == 0) && (x > 2)) {
                 x = 2;
-                setModalContent('xxAddAgent', "Account Security", 'Unable to access this feature until two - factor authentication is enabled.This is required for extra security.Go to the \"My Account\" tab and look at the \"Account Security\" section.');
+                setModalContent('xxAddAgent', "Account Security", "Unable to access this feature until two-factor authentication is enabled. This is required for extra security. Go to the \"My Account\" tab and look at the \"Account Security\" section.");
                 showModal('xxAddAgentModal', 'idx_dlgOkButton');
             }
 
@@ -23623,7 +23619,7 @@
                 installedPluginList.forEach(function (p) {
                     var cant_action = [];
                     if (p.hasAdminPanel == true && p.status) {
-                        p.nameHtml = '<a onclick="return goPlugin(\'' + p.shortName + '\', \'' + p.name.replace(/'/g, "\\'") + '\');">' + EscapeHtml(p.name) + '</a>';
+                        p.nameHtml = '<a onclick="return goPlugin(\'' + EscapeHtml(p.shortName) + '\', \'' + EscapeHtml(p.name.replace(/\\/g, '\\\\').replace(/'/g, "\\'")) + '\');">' + EscapeHtml(p.name) + '</a>';
                     } else {
                         p.nameHtml = EscapeHtml(p.name);
                     }
@@ -23636,11 +23632,11 @@
                     if (installedPluginList['version_info'] != null && installedPluginList['version_info'][p._id] != null) {
                         var vin = installedPluginList['version_info'][p._id];
                         if (vin.hasUpdate) {
-                            p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + vin.changelogUrl + '">' + vin.version + '</a>';
+                            p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + EscapeHtml(vin.changelogUrl) + '">' + EscapeHtml(vin.version) + '</a>';
                         } else {
                             cant_action.push('upgrade');
                             if (p.status) p.upgradeAvail = "Up to date";
-                            else p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + vin.changelogUrl + '">' + vin.version + '</a>';
+                            else p.upgradeAvail = '<a title="' + "View Changelog" + '" rel="noreferrer noopener" target="_blank" href="' + EscapeHtml(vin.changelogUrl) + '">' + EscapeHtml(vin.version) + '</a>';
                         }
                         if (!vin.meshCentralCompat) {
                             p.upgradeAvail += vers_not_compat;
@@ -23742,7 +23738,7 @@
 
         function goPlugin(pname, title) {
             if (pluginHandler == null) return;
-            if (pname == null) { Q('p43iframe').src = ''; } else { QH('p43title', title); Q('p43iframe').src = '/pluginadmin.ashx?pin=' + pname; go(43); }
+            if (pname == null) { Q('p43iframe').src = ''; } else { QH('p43title', EscapeHtml(title)); Q('p43iframe').src = '/pluginadmin.ashx?pin=' + pname; go(43); }
         }
 
         // Plugin Permissions Dialog - Custom Modal Implementation
