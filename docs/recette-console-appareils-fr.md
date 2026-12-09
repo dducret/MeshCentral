@@ -637,3 +637,38 @@ que le délai corrigé accepte le service dès qu’il répond. Un refus
 persistant échoue à l’échéance. Une interface incorrecte déclenche
 toujours le retour arrière, dont le redémarrage différé a été vérifié
 avec un service simulé.
+
+### Alignement sur upstream 968eb83d
+
+La copie MeshCentral 1.3.2 reprend les neuf commits upstream du
+8 décembre 2026 jusqu’à `968eb83d30d4a82d22b7bdaea854ee7024b5b0a7`.
+La surcouche adapte son branchement dans la sélection du style. Le
+nouveau choix upstream reste accessible sur le legacy. La route
+`/v2` garde sa vue et ne modifie pas la préférence de style en
+réponse à un paramètre `sitestyle`.
+
+- `--check` et `--prepare` passent depuis la copie `ab429b86`.
+  La préparation télécharge la référence officielle, installe le
+  verrou npm et revalide les gabarits. Le contrôle de la surcouche
+  passe aussi avec le gabarit `ab429b86`.
+- La recette Edge sur Windows a vérifié la sonde HTTPS des deux mires,
+  le MFA, le filtre, la fiche et le retour au clavier avec un compte
+  restreint. La session passe entre les deux interfaces et la
+  préférence moderne enregistrée ne remplace pas le legacy à la
+  racine. Un second dialogue s’ouvre après une fermeture à vide, à
+  540 pixels de large. Aucune exception JavaScript n’a été relevée.
+- Le renommage réel des paquets avec service simulé a vérifié la
+  bascule, le retour après échec de la sonde et le retour manuel vers
+  `ab429b86`. Les données de test ont conservé leurs empreintes pendant
+  les opérations de bascule.
+- Le verrou ne résout aucune nouvelle archive npm par rapport à la
+  livraison précédente. Il conserve `ws@8.23.1` sous MIT et reprend
+  la suppression de l’ancien `yauzl`. `node-forge@1.4.4` est écarté
+  selon la règle de licence et la version héritée 1.4.1 est conservée.
+  L’audit npm de production remonte quatre entrées modérées, aucune
+  haute ni critique.
+
+La bascule systemd, la reconnexion des agents réels et les usages
+des plugins et des bases SQL restent à valider sur l’installation
+concernée. La procédure de [déploiement](../web-ui-v2/migration-968eb83d/README.fr.md)
+utilise le fichier de configuration actif.
