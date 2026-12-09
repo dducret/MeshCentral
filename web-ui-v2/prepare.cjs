@@ -67,7 +67,7 @@ function prepare(app, checkOnly) {
     const views = path.join(app, 'views');
     const view = generateView(path.join(views, 'default3.handlebars'));
     const serverPatches = [
-        selectServerPatch(app, ['webserver', 'webserver-npm-1.3.1']),
+        selectServerPatch(app, ['webserver', 'webserver-968eb83d', 'webserver-npm-1.3.1']),
         selectServerPatch(app, ['webserver-login', 'webserver-login-upgrade'])
     ];
 
