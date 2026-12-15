@@ -672,3 +672,30 @@ La bascule systemd, la reconnexion des agents réels et les usages
 des plugins et des bases SQL restent à valider sur l’installation
 concernée. La procédure de [déploiement](../web-ui-v2/migration-968eb83d/README.fr.md)
 utilise le fichier de configuration actif.
+
+### Alignement sur upstream 4fb0109f
+
+Le 15 décembre 2026, la dernière publication officielle et npm est
+toujours en version 1.3.2. La branche amont contient 22 commits depuis
+`968eb83d`. La migration cible `4fb0109f035861bf67bd78917d93a5f25d71e640`
+et reprend les vérifications de permissions des invitations, du
+Bureau et du registre.
+
+- Les deux mires passent la sonde HTTPS sur une copie de recette.
+  Edge a vérifié le MFA, la session commune entre `/` et `/v2`,
+  puis le filtre, la fiche et le retour au clavier avec un compte
+  restreint. Le compteur de filtrage et le compteur de sélection
+  réagissent dans la console SDIC. Les dialogues ont été vérifiés
+  à 540 pixels et aucun test n’a relevé d’exception JavaScript.
+- La préparation a installé le nouveau verrou npm et a vérifié les
+  fichiers du lot. Les nouvelles archives `express@4.22.3`,
+  `ws@8.23.2` et `ws@7.5.15` ont une licence MIT vérifiée.
+  `node-forge@1.4.1`, `graceful-fs@4.2.11` et `qs@6.16.1`
+  appartiennent au graphe de la livraison précédente. L’audit
+  de production relève trois entrées modérées, aucune haute ni critique.
+- La bascule et les retours automatique après échec de la sonde
+  et manuel vers `968eb83d` passent avec renommage des paquets
+  et service simulé. Les données de recette sont conservées.
+
+La [procédure de déploiement](../web-ui-v2/migration-4fb0109f/README.fr.md)
+prévoit la bascule systemd et la vérification des agents sur le serveur.
