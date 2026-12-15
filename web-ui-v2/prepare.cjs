@@ -38,9 +38,21 @@ function generateView(source) {
     try {
         fs.mkdirSync(views);
         const original = fs.readFileSync(source, 'utf8').replace(/\r\n/g, '\n');
-        fs.writeFileSync(template, original);
+        // Keep the upstream counter markup while replacing the My Devices toolbar.
+        const counterBlock = /^([ \t]+)<span id="p1(?:selected|search)countspan"[^\n]*\n[^\n]*\n\1<\/span>\n/gm;
+        const counters = original.match(counterBlock) || [];
+        if ((original.includes('id="p1selectedcountspan"') || original.includes('id="p1searchcountspan"')) &&
+            counters.length !== 2) {
+            throw Error('Les compteurs de la liste des appareils ont changé.');
+        }
+        fs.writeFileSync(template, original.replace(counterBlock, ''));
         requireSuccess(applyPatch(scratch, consolePatch(original)), 'Le gabarit Bootstrap a changé. Revoir console-view.patch.');
-        return fs.readFileSync(template);
+        if (!counters.length) return fs.readFileSync(template);
+
+        const rendered = fs.readFileSync(template, 'utf8');
+        const selectAllButton = /^[ \t]*<input type=button [^\n]* id=SelectAllButton [^\n]*\n/m;
+        if (!selectAllButton.test(rendered)) throw Error('Le bouton de sélection de la liste des appareils a changé.');
+        return Buffer.from(rendered.replace(selectAllButton, match => match + counters.join('')));
     } finally {
         if (fs.existsSync(template)) fs.unlinkSync(template);
         if (fs.existsSync(views)) fs.rmdirSync(views);
