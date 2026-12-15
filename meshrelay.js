@@ -189,6 +189,22 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     // If there is no authentication, drop this connection
     if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == false) && (obj.user == null) && (obj.ruserid == null) && (obj.nouser !== true) && (obj.rnouser !== true)) { try { ws.close(); parent.parent.debug('relay', 'Relay: Connection with no authentication (' + obj.req.clientIp + ')'); } catch (e) { console.log(e); } return; }
 
+    // Check if protocol is set in the cookie and if so replace req.query.p but only if its not already set or blank
+    if ((cookie != null) && (typeof cookie.p == 'number') && (obj.req.query.p === undefined || obj.req.query.p === "")) { obj.req.query.p = cookie.p; }
+
+    // Patch Messenger protocol to 200
+    if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == true)) { obj.req.query.p = 200; }
+
+    // This policy applies only to MeshAgent terminal sessions.
+    var shellPolicy = domain.terminal && domain.terminal.shellpolicy;
+    var protocol = obj.req.query.p;
+    if (((shellPolicy === 'admin') && ((protocol == 8) || (protocol == 9))) ||
+        ((shellPolicy === 'user') && ((protocol == 1) || (protocol == 6)))) {
+        parent.parent.debug('relay', 'Relay: Terminal mode denied by terminal.shellPolicy');
+        try { ws.close(); } catch (e) { }
+        return;
+    }
+
     // Relay session count (we may remove this in the future)
     obj.relaySessionCounted = true;
     parent.relaySessionCount++;
@@ -200,12 +216,6 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
         if ((typeof sr == 'number') && (sr > 0) && (sr < 1000)) { obj.ws.slowRelay = sr; }
     }
     
-    // Check if protocol is set in the cookie and if so replace req.query.p but only if its not already set or blank
-    if ((cookie != null) && (typeof cookie.p == 'number') && (obj.req.query.p === undefined || obj.req.query.p === "")) { obj.req.query.p = cookie.p; }
-
-    // Patch Messenger protocol to 200
-    if ((obj.id != null) && (obj.id.startsWith('meshmessenger/') == true)) { obj.req.query.p = 200; }
-
     // Mesh Rights
     const MESHRIGHT_EDITMESH = 1;
     const MESHRIGHT_MANAGEUSERS = 2;
@@ -693,7 +703,8 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
     ws.flushSink = function () { try { ws._socket.resume(); } catch (ex) { console.log(ex); } };
 
     // When data is received from the mesh relay web socket
-    ws.on('message', function (data) {
+    ws.on('message', function (data, isBinary) {
+        if (isBinary === false) { data = data.toString(); } // ws 8 delivers text frames as buffers.
         // Perform traffic accounting
         parent.trafficStats.relayIn[this._socket.p] += (this._socket.bytesRead - this._socket.bytesReadEx);
         parent.trafficStats.relayOut[this._socket.p] += (this._socket.bytesWritten - this._socket.bytesWrittenEx);
@@ -936,7 +947,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 const rcookieData = {};
                 if (user != null) { rcookieData.ruserid = user._id; } else if (obj.nouser === true) { rcookieData.nouser = 1; }
                 const rcookie = parent.parent.encodeCookie(rcookieData, parent.parent.loginCookieEncryptionKey);
-                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); } // If there is no connection id, generate one.
+                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); obj.req.query.id = obj.id; } // If there is no connection id, generate one (also keep it in the query so peer relays forward it).
                 const command = { nodeid: cookie.nodeid, action: 'msg', type: 'tunnel', value: '*/' + xdomain + 'meshrelay.ashx?' + (obj.req.query.p != null ? ('p=' + obj.req.query.p + '&') : '') + 'id=' + obj.id + '&rauth=' + rcookie, tcpport: cookie.tcpport, tcpaddr: cookie.tcpaddr, soptions: {} };
                 if (user) { command.userid = user._id; }
                 if (typeof domain.terminaluservariable == 'string') { command.soptions.terminalUserVariable = domain.terminaluservariable; }
@@ -986,7 +997,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 obj.meshid = node.meshid;
 
                 // Send connection request to agent
-                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); } // If there is no connection id, generate one.
+                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); obj.req.query.id = obj.id; } // If there is no connection id, generate one (also keep it in the query so peer relays forward it).
                 const rcookie = parent.parent.encodeCookie({ ruserid: user._id }, parent.parent.loginCookieEncryptionKey);
                 if (obj.req.query.tcpport != null) {
                     const command = { nodeid: obj.req.query.nodeid, action: 'msg', type: 'tunnel', userid: user._id, value: '*/' + xdomain + 'meshrelay.ashx?' + (obj.req.query.p != null ? ('p=' + obj.req.query.p + '&') : '') + 'id=' + obj.id + '&rauth=' + rcookie, tcpport: obj.req.query.tcpport, tcpaddr: ((obj.req.query.tcpaddr == null) ? '127.0.0.1' : obj.req.query.tcpaddr), soptions: {} };
@@ -1062,7 +1073,7 @@ function CreateMeshRelayEx(parent, ws, req, domain, user, cookie) {
                 setIosDesktopHold(node);
 
                 // Send connection request to agent
-                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); } // If there is no connection id, generate one.
+                if (obj.id == null) { obj.id = parent.crypto.randomBytes(9).toString('base64').replace(/\+/g, '@').replace(/\//g, '$'); obj.req.query.id = obj.id; } // If there is no connection id, generate one (also keep it in the query so peer relays forward it).
                 const rcookieData = { nodeid: node._id };
                 if (user != null) { rcookieData.ruserid = user._id; } else if (obj.nouser === true) { rcookieData.nouser = 1; }
                 const rcookie = parent.parent.encodeCookie(rcookieData, parent.parent.loginCookieEncryptionKey);
