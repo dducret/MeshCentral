@@ -699,3 +699,28 @@ Bureau et du registre.
 
 La [procédure de déploiement](../web-ui-v2/migration-4fb0109f/README.fr.md)
 prévoit la bascule systemd et la vérification des agents sur le serveur.
+
+### Passage à MeshCentral 1.3.3
+
+Le tag officiel `a5a5cbde9fcdfc02b49b5dab7219dbe79a96c9df` est
+la base du lot du 23 décembre 2026. Il ajoute 50 commits à
+`4fb0109f`. La console SDIC conserve le routage et la préparation
+de la vue du lot précédent.
+
+- La préparation du paquet 1.3.3 et les deux mires HTTPS ont passé
+  sur une copie. Dans Edge, un compte restreint a validé le MFA,
+  la session commune entre `/` et `/v2`, les compteurs de recherche
+  et de sélection, puis le retour au clavier après ouverture de
+  la fiche. Les dialogues s’ouvrent à largeur étroite et aucune
+  exception JavaScript n’a été relevée.
+- La bascule et les retours vers `4fb0109f` ont passé avec un
+  service simulé. Les empreintes de la configuration et de la
+  base de recette sont restées identiques pendant les bascules.
+- Le graphe npm est identique à celui du lot `4fb0109f`.
+  L’audit de production relève trois alertes modérées, aucune haute
+  ni critique. Le ZIP inclut le correctif de verrou et le
+  préparateur pour pouvoir partir du lot `968eb83d`.
+
+La [procédure de déploiement](../web-ui-v2/migration-a5a5cbde/README.fr.md)
+couvre l’activation et le retour du paquet. La reconnexion des agents
+réels et l’affichage du bandeau sur Windows restent à valider sur site.
